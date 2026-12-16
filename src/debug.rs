@@ -55,7 +55,11 @@ pub fn build_template(
         return None;
     }
 
-    let (tool_args, program_args) = split_program_args(&task.args);
+    // Zed runs a plain task without quoting its arguments, so the task templates wrap values that
+    // may contain spaces (test names, paths) in double quotes. Zed does quote the build task we
+    // return, so those quotes have to go or they would end up inside the values.
+    let task_args: Vec<String> = task.args.iter().map(|arg| unquote(arg)).collect();
+    let (tool_args, program_args) = split_program_args(&task_args);
     let mut args: Vec<String> = Vec::new();
 
     let label = match tool_args.first().map(String::as_str) {
@@ -240,6 +244,14 @@ fn is_zig_command(command: &str) -> bool {
 }
 
 /// Splits `args` at the first `--` into the Zig command's arguments and the program's.
+/// `"a b"` → `a b`. Anything not wrapped in a pair of double quotes is returned unchanged.
+fn unquote(arg: &str) -> String {
+    match arg.strip_prefix('"').and_then(|a| a.strip_suffix('"')) {
+        Some(inner) => inner.to_string(),
+        None => arg.to_string(),
+    }
+}
+
 fn split_program_args(args: &[String]) -> (&[String], &[String]) {
     match args.iter().position(|arg| arg == "--") {
         Some(i) => (&args[..i], &args[i + 1..]),
@@ -350,6 +362,35 @@ mod tests {
     #[test]
     fn build_test_step_is_not_debuggable() {
         assert!(build_template(&task(&["build", "test"], None), &ctx(true)).is_none());
+        assert!(build_template(
+            &task(&["build", "test", "--summary", "all"], None),
+            &ctx(true)
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn build_step_runnable_keeps_summary_and_finds_binary() {
+        // The task bound to `b.step("compile-test", ...)` runnables in build.zig.
+        let t = task(
+            &["build", "compile-test", "--summary", "all"],
+            Some("D:/p/sub"),
+        );
+        let b = build_template(&t, &ctx(true)).unwrap();
+        let prefix = format!("{WORK}/zed_zig_debug_build_ID");
+        assert_eq!(
+            b.args,
+            strings(&[
+                "build",
+                "compile-test",
+                "--summary",
+                "all",
+                "--prefix",
+                &prefix
+            ])
+        );
+        let launch = launch_request(b, true, |_| Some(strings(&["test.exe", "test.pdb"]))).unwrap();
+        assert_eq!(launch.program, format!("{prefix}/bin/test.exe"));
     }
 
     #[test]
@@ -387,6 +428,39 @@ mod tests {
         );
         let launch = launch_request(b, true, |_| None).unwrap();
         assert_eq!(launch.program, exe);
+    }
+
+    #[test]
+    fn quotes_from_task_templates_are_removed() {
+        // What languages/zig/tasks.json produces for a test with spaces in its name and path.
+        let t = task(
+            &[
+                "test",
+                "\"D:/my proj/graph.zig\"",
+                "--test-filter",
+                "\"Add Edge to Graph\"",
+            ],
+            None,
+        );
+        let b = build_template(&t, &ctx(true)).unwrap();
+        assert_eq!(
+            b.args[..4],
+            strings(&[
+                "test",
+                "D:/my proj/graph.zig",
+                "--test-filter",
+                "Add Edge to Graph"
+            ])
+        );
+
+        let t = task(&["run", "\"D:/my proj/a.zig\"", "--", "\"x y\"", "z"], None);
+        let b = build_template(&t, &ctx(true)).unwrap();
+        assert_eq!(b.args[..2], strings(&["build-exe", "D:/my proj/a.zig"]));
+        let launch = launch_request(b, true, |_| None).unwrap();
+        assert_eq!(launch.args, strings(&["x y", "z"]));
+
+        assert_eq!(unquote("\""), "\"");
+        assert_eq!(unquote("a\"b\""), "a\"b\"");
     }
 
     #[test]

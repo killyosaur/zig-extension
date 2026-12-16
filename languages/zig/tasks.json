@@ -9,19 +9,26 @@
   {
     "label": "zig run",
     "command": "zig",
-    "args": ["run", "$ZED_FILE"],
+    "args": ["run", "\"$ZED_FILE\""],
     "tags": ["zig-run"]
   },
   {
     "label": "zig build test",
     "command": "zig",
-    "args": ["build", "test"],
+    "args": ["build", "test", "--summary", "all"],
     "cwd": "$ZED_DIRNAME"
+  },
+  {
+    "label": "zig build $ZED_CUSTOM_ZIG_BUILD_STEP",
+    "command": "zig",
+    "args": ["build", "\"$ZED_CUSTOM_ZIG_BUILD_STEP\"", "--summary", "all"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["zig-build-step"]
   },
   {
     "label": "zig test",
     "command": "zig",
-    "args": ["test", "$ZED_FILE", "--test-filter", "$ZED_CUSTOM_ZIG_TEST_NAME"],
+    "args": ["test", "\"$ZED_FILE\"", "--test-filter", "\"$ZED_CUSTOM_ZIG_TEST_NAME\""],
     "tags": ["zig-test"]
   }
 ]

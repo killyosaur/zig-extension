@@ -14,3 +14,17 @@
   (#eq? @_name "main")
   (#set! tag zig-build-run)
   (#set! tag zig-run))
+
+; Tag build steps declared in build.zig: `b.step("name", "description")`
+((suffix_expression
+  (field_expression
+    (field_identifier) @_method)
+  .
+  arguments: (arguments
+    .
+    (string
+      (string_content) @name @ZIG_BUILD_STEP)
+    .
+    (string))) @run
+  (#eq? @_method "step")
+  (#set! tag zig-build-step))
