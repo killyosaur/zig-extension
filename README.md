@@ -13,3 +13,12 @@ they import `build.zig.zon` dependencies) can add a step that installs the test 
 ## Development
 
 To develop this extension, see the [Developing Extensions](https://zed.dev/docs/extensions/developing-extensions) section of the Zed docs.
+
+**Restart Zed after rebuilding the dev extension.** Rebuilding reloads the extension and stops
+ZLS, and Zed does not start it again: hover and other language features stay silent, and
+**editor: restart language server** does not bring it back. Closing all Zed windows and
+reopening the project does.
+
+The rebuild may also log `working directory grammars\zig not indexed` when this repository is
+open in Zed. That comes from Zed noticing the grammar checkout in the ignored `grammars/`
+folder and is harmless.
