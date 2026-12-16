@@ -6,7 +6,6 @@
   ] @name) @item
 
 (function_declaration
-  "pub"? @context
   [
     "extern"
     "export"
@@ -18,39 +17,33 @@
 
 (source_file
   (variable_declaration
-    "pub"? @context
     (identifier) @name
     "="
     (_) @context) @item)
 
 (struct_declaration
   (variable_declaration
-    "pub"? @context
     (identifier) @name
     "="
     (_) @context) @item)
 
 (union_declaration
   (variable_declaration
-    "pub"? @context
     (identifier) @name
     "="
     (_) @context) @item)
 
 (enum_declaration
   (variable_declaration
-    "pub"? @context
     (identifier) @name
     "="
     (_) @context) @item)
 
 (opaque_declaration
   (variable_declaration
-    "pub"? @context
     (identifier) @name
     "="
     (_) @context) @item)
 
 (container_field
-  .
-  (_) @name) @item
+  name: (_) @name) @item

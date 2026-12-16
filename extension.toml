@@ -1,17 +1,17 @@
 id = "zig"
 name = "Zig"
 description = "Zig support."
-version = "0.4.2"
+version = "0.5.0"
 schema_version = 1
 authors = ["Allan Calix <contact@acx.dev>"]
-repository = "https://github.com/zed-extensions/zig"
+repository = "https://github.com/killyosaur/zig"
 
 [language_servers.zls]
 name = "zls"
-language = "Zig"
+languages = ["Zig"]
 
 [grammars.zig]
-repository = "https://github.com/tree-sitter-grammars/tree-sitter-zig"
-commit = "6479aa13f32f701c383083d8b28360ebd682fb7d"
+repository = "https://github.com/killyosaur/tree-sitter-zig"
+commit = "fae71f5a2d560c6141bbf3f8e96abd89fd5ff62a"
 
 [debug_locators.zig-locator]

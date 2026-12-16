@@ -28,3 +28,7 @@
     "}")) @class.around
 
 (comment)+ @comment.around
+
+(doc_comment)+ @comment.around
+
+(container_doc_comment)+ @comment.around

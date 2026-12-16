@@ -5,9 +5,16 @@
 (parameter
   name: (identifier) @variable.parameter)
 
+(payload
+  (identifier) @variable.parameter)
+
 ; Types
-(parameter
+(_
   type: (identifier) @type)
+
+(_
+  type: (pointer_type
+    (identifier) @type))
 
 ((identifier) @type
   (#match? @type "^[A-Z_][a-zA-Z0-9_]*"))
@@ -20,11 +27,13 @@
     (enum_declaration)
     (union_declaration)
     (opaque_declaration)
+    (error_set_declaration)
   ])
 
 [
   (builtin_type)
   "anyframe"
+  "anytype"
 ] @type.builtin
 
 ; Constants
@@ -37,13 +46,13 @@
   "undefined"
 ] @constant.builtin
 
-(field_expression
-  .
-  member: (identifier) @constant)
+; Enum literals (`.foo`)
+(dot_expression
+  (field_identifier) @constant)
 
 (enum_declaration
   (container_field
-    type: (identifier) @constant))
+    name: (identifier) @constant))
 
 ; Labels
 (block_label
@@ -53,40 +62,32 @@
   (identifier) @label)
 
 ; Fields
-(field_initializer
-  .
-  (identifier) @variable.member)
+(field_identifier) @property
 
 (field_expression
-  (_)
-  member: (identifier) @property)
-
-(field_expression
-  (_)
-  member: (identifier) @type
+  (field_identifier) @type
   (#match? @type "^[A-Z_][a-zA-Z0-9_]*"))
 
-(container_field
-  name: (identifier) @property)
-
-(initializer_list
-  (assignment_expression
-    left: (field_expression
-      .
-      member: (identifier) @property)))
+(field_expression
+  (field_identifier) @constant
+  (#match? @constant "^[A-Z][A-Z_0-9]+$"))
 
 ; Functions
 (builtin_identifier) @function.builtin
 
-(call_expression
-  function: (identifier) @function.call)
-
-(call_expression
-  function: (field_expression
-    member: (identifier) @function.call))
-
 (function_declaration
   name: (identifier) @function.definition)
+
+(suffix_expression
+  head: (identifier) @function.call
+  .
+  arguments: (_))
+
+(suffix_expression
+  (field_expression
+    (field_identifier) @function.call)
+  .
+  arguments: (_))
 
 ; Modules
 (variable_declaration
@@ -94,6 +95,13 @@
   (builtin_function
     (builtin_identifier) @keyword.import
     (#any-of? @keyword.import "@import" "@cImport")))
+
+(variable_declaration
+  (identifier) @module
+  (suffix_expression
+    head: (builtin_function
+      (builtin_identifier) @keyword.import
+      (#any-of? @keyword.import "@import" "@cImport"))))
 
 ; Builtins
 [
@@ -126,8 +134,6 @@
 ] @keyword.type
 
 [
-  "async"
-  "await"
   "suspend"
   "nosuspend"
   "resume"
@@ -156,10 +162,7 @@
   "continue"
 ] @keyword.repeat
 
-[
-  "usingnamespace"
-  "export"
-] @keyword.import
+"export" @keyword.import
 
 [
   "try"
@@ -180,6 +183,7 @@
   "extern"
   "comptime"
   "packed"
+  "bitpack"
   "threadlocal"
 ] @keyword.modifier
 
@@ -214,7 +218,6 @@
   ">="
   "<="
   "<"
-  "&"
   "^"
   "|"
   "<<"
@@ -223,7 +226,6 @@
   "+"
   "++"
   "+%"
-  "-%"
   "+|"
   "-|"
   "*"
@@ -281,5 +283,7 @@
 ; Comments
 (comment) @comment
 
-((comment) @comment.documentation
-  (#match? @comment.documentation "^//(/|!)"))
+[
+  (container_doc_comment)
+  (doc_comment)
+] @comment.doc

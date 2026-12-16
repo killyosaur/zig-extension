@@ -1,0 +1,16 @@
+.{
+    .name = .build_zon,
+    .version = "0.1.0",
+    .fingerprint = 0xffe1fca727e5435f, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.18.0-dev.1452+1261d08ff",
+    .dependencies = .{
+        // A local package; a remote one would use `.url` + `.hash` (see `zig fetch --save`).
+        .mathx = .{ .path = "libs/mathx" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "libs",
+    },
+}

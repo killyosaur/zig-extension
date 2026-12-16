@@ -10,3 +10,10 @@
 #
 
 /target
+
+#
+# Zig (examples)
+#
+
+.zig-cache/
+zig-out/

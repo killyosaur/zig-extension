@@ -3,6 +3,7 @@
     "label": "zig build run",
     "command": "zig",
     "args": ["build", "run"],
+    "cwd": "$ZED_DIRNAME",
     "tags": ["zig-build-run"]
   },
   {
@@ -14,17 +15,13 @@
   {
     "label": "zig build test",
     "command": "zig",
-    "args": ["build", "test"]
+    "args": ["build", "test"],
+    "cwd": "$ZED_DIRNAME"
   },
   {
     "label": "zig test",
     "command": "zig",
-    "args": [
-      "test",
-      "$ZED_FILE",
-      "--test-filter",
-      "\"$ZED_CUSTOM_ZIG_TEST_NAME\""
-    ],
+    "args": ["test", "$ZED_FILE", "--test-filter", "$ZED_CUSTOM_ZIG_TEST_NAME"],
     "tags": ["zig-test"]
   }
 ]

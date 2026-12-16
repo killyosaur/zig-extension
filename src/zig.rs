@@ -1,7 +1,11 @@
-use std::{fs, path::Path};
-use zed_extension_api::{self as zed, serde_json, settings::LspSettings, LanguageServerId, Result};
+mod debug;
 
-const ZIG_TEST_EXE_BASENAME: &str = "zig_test";
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, SystemTime},
+};
+use zed_extension_api::{self as zed, serde_json, settings::LspSettings, LanguageServerId, Result};
 
 struct ZigExtension {
     cached_binary_path: Option<String>,
@@ -176,63 +180,21 @@ impl zed::Extension for ZigExtension {
         resolved_label: String,
         debug_adapter_name: String,
     ) -> Option<zed::DebugScenario> {
-        if build_task.command != "zig" {
-            return None;
-        }
-
-        let cwd = build_task.cwd.clone();
-        let env = build_task.env.clone().into_iter().collect();
-
-        let mut args_it = build_task.args.iter();
-        let template = match args_it.next() {
-            Some(arg) if arg == "build" => match args_it.next() {
-                Some(arg) if arg == "run" => zed::BuildTaskTemplate {
-                    label: "zig build".into(),
-                    command: "zig".into(),
-                    args: vec!["build".into()],
-                    env,
-                    cwd,
-                },
-                _ => return None,
-            },
-            Some(arg) if arg == "test" => {
-                let test_exe_path = get_test_exe_path().unwrap();
-                let mut args: Vec<String> = build_task
-                    .args
-                    .into_iter()
-                    // TODO verify if this is required on non-Windows platforms
-                    .map(|s| s.replace("\"", "'"))
-                    .collect();
-                args.push("--test-no-exec".into());
-                args.push(format!("-femit-bin={test_exe_path}"));
-
-                zed::BuildTaskTemplate {
-                    label: "zig test --test-no-exec".into(),
-                    command: "zig".into(),
-                    args,
-                    env,
-                    cwd,
-                }
-            }
-            Some(arg) if arg == "run" => zed::BuildTaskTemplate {
-                label: "zig run".into(),
-                command: "zig".into(),
-                args: vec!["run".into()],
-                env,
-                cwd,
-            },
-            _ => return None,
+        let work_dir = std::env::current_dir().ok()?;
+        let work_dir = work_dir.to_string_lossy();
+        let id = uuid::Uuid::new_v4().to_string();
+        let ctx = debug::BuildContext {
+            work_dir: &work_dir,
+            id: &id,
+            windows: zed::current_platform().0 == zed::Os::Windows,
         };
-
-        let config = serde_json::Value::Null;
-        let Ok(config) = serde_json::to_string(&config) else {
-            return None;
-        };
+        let template = debug::build_template(&build_task, &ctx)?;
+        remove_stale_debug_artifacts();
 
         Some(zed::DebugScenario {
             adapter: debug_adapter_name,
-            label: resolved_label.clone(),
-            config,
+            label: resolved_label,
+            config: serde_json::Value::Null.to_string(),
             tcp_connection: None,
             build: Some(zed::BuildTaskDefinition::Template(
                 zed::BuildTaskDefinitionTemplatePayload {
@@ -248,64 +210,62 @@ impl zed::Extension for ZigExtension {
         _locator_name: String,
         build_task: zed::TaskTemplate,
     ) -> Result<zed::DebugRequest, String> {
-        let mut args_it = build_task.args.iter();
-        match args_it.next() {
-            Some(arg) if arg == "build" => {
-                // We only handle the default case where the binary name matches the project name.
-                // This is valid for projects created with `zig init`.
-                // In other cases, the user should provide a custom debug configuration.
-                let exec = get_project_name(&build_task).ok_or("Failed to get project name")?;
+        let windows = zed::current_platform().0 == zed::Os::Windows;
+        debug::launch_request(build_task, windows, list_dir).map(zed::DebugRequest::Launch)
+    }
+}
 
-                let request = zed::LaunchRequest {
-                    program: format!("zig-out/bin/{exec}"),
-                    cwd: build_task.cwd,
-                    args: vec![],
-                    envs: build_task.env.into_iter().collect(),
-                };
+/// File names in `dir`, which must be inside the extension's work directory (the only place the
+/// extension can read). Tries the absolute path first, then the same entry relative to the work
+/// directory.
+fn list_dir(dir: &str) -> Option<Vec<String>> {
+    let read = |path: &Path| -> Option<Vec<String>> {
+        let entries = fs::read_dir(path).ok()?;
+        Some(
+            entries
+                .filter_map(|entry| entry.ok())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect(),
+        )
+    };
+    read(Path::new(dir)).or_else(|| {
+        let work_dir = std::env::current_dir().ok()?;
+        let relative = dir
+            .replace('\\', "/")
+            .strip_prefix(&work_dir.to_string_lossy().replace('\\', "/"))?
+            .trim_start_matches('/')
+            .to_string();
+        read(Path::new(&relative))
+    })
+}
 
-                Ok(zed::DebugRequest::Launch(request))
+/// Debug builds accumulate in the work directory; remove the ones that are clearly finished with.
+fn remove_stale_debug_artifacts() {
+    const MAX_AGE: Duration = Duration::from_secs(6 * 60 * 60);
+    let Ok(entries) = fs::read_dir(".") else {
+        return;
+    };
+    for entry in entries.filter_map(|entry| entry.ok()) {
+        let name = entry.file_name();
+        if !name.to_str().is_some_and(debug::is_artifact_name) {
+            continue;
+        }
+        let is_stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+            .is_some_and(|age| age > MAX_AGE);
+        if is_stale {
+            // Errors are fine: e.g. Windows refuses to delete a binary that is still running.
+            let path = entry.path();
+            if path.is_dir() {
+                fs::remove_dir_all(path).ok();
+            } else {
+                fs::remove_file(path).ok();
             }
-            Some(arg) if arg == "test" => {
-                let program = build_task
-                    .args
-                    .iter()
-                    .find_map(|arg| {
-                        arg.strip_prefix("-femit-bin=").map(|arg| {
-                            arg.split("=")
-                                .nth(1)
-                                .ok_or("Expected binary path in -femit-bin=")
-                                .map(|path| path.trim_end_matches(".exe"))
-                        })
-                    })
-                    .ok_or("Failed to extract binary path from command args")
-                    .flatten()?
-                    .to_string();
-                let request = zed::LaunchRequest {
-                    program,
-                    cwd: build_task.cwd,
-                    args: vec![],
-                    envs: build_task.env.into_iter().collect(),
-                };
-                Ok(zed::DebugRequest::Launch(request))
-            }
-            _ => Err("Unsupported build task".into()),
         }
     }
-}
-
-fn get_project_name(task: &zed::TaskTemplate) -> Option<String> {
-    task.cwd
-        .as_ref()
-        .and_then(|cwd| Some(Path::new(&cwd).file_name()?.to_string_lossy().into_owned()))
-}
-
-fn get_test_exe_path() -> Option<String> {
-    let test_exe_dir = std::env::current_dir().ok()?;
-    let mut name = format!("{}_{}", ZIG_TEST_EXE_BASENAME, uuid::Uuid::new_v4());
-    if zed::current_platform().0 == zed::Os::Windows {
-        name.push_str(".exe");
-    }
-    Some(test_exe_dir.join(name).to_string_lossy().into_owned())
 }
 
 zed::register_extension!(ZigExtension);

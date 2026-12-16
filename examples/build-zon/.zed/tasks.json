@@ -1,0 +1,32 @@
+// Project tasks for a build.zig project whose sources import modules from build.zig.zon
+// dependencies. The extension's own "zig test" task (`zig test <file>`) cannot compile such
+// files, so tests go through the build system instead.
+//
+// The `zig-test` tag attaches a task to the run button next to each `test` block, and
+// $ZED_CUSTOM_ZIG_TEST_NAME is that test's name.
+[
+  {
+    "label": "zig build test -Dtest-filter",
+    "command": "zig",
+    "args": ["build", "test", "-Dtest-filter=$ZED_CUSTOM_ZIG_TEST_NAME"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["zig-test"]
+  },
+  {
+    // Not useful to run by itself: this is the one to pick under "Debug". The Zig extension's
+    // debug locator runs it, finds the installed test binary and launches it in the debugger.
+    "label": "zig build install-tests -Dtest-filter",
+    "command": "zig",
+    "args": ["build", "install-tests", "-Dtest-filter=$ZED_CUSTOM_ZIG_TEST_NAME"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["zig-test"]
+  },
+  {
+    // Everything after `--` is passed to the program, also when debugging it.
+    "label": "zig build run -- 1 2 3 4",
+    "command": "zig",
+    "args": ["build", "run", "--", "1", "2", "3", "4"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["zig-build-run"]
+  }
+]

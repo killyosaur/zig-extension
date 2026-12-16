@@ -1,3 +1,6 @@
 [submodule "zls"]
 	path = zls
 	url = https://github.com/zigtools/zls.git
+[submodule "tree-sitter-zig"]
+	path = tree-sitter-zig
+	url = https://github.com/killyosaur/tree-sitter-zig.git

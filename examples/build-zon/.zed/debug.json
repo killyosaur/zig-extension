@@ -1,0 +1,32 @@
+// Explicit debug configurations: these don't rely on the Zig extension's debug locator.
+// Paths assume this folder (build-zon) is the project opened in Zed.
+//
+// `program` has no `.exe` suffix on purpose: CodeLLDB finds `stats.exe` on Windows, so the
+// same file works on every platform.
+[
+  {
+    "label": "stats: zig build, then debug with arguments",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "build": {
+      "command": "zig",
+      "args": ["build"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/zig-out/bin/stats",
+    "args": ["10", "20", "30"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "stats-tests: all tests",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "build": {
+      "command": "zig",
+      "args": ["build", "install-tests"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    },
+    "program": "$ZED_WORKTREE_ROOT/zig-out/bin/stats-tests",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]
